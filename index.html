@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Optaro Platform · Information Architecture</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --surface-canvas: #ede8f4;
+      --surface-elevated: #ffffff;
+      --fg-primary: #050403;
+      --fg-secondary: #635c4e;
+      --fg-tertiary: #8c8375;
+      --fg-accent: #a05e1f;
+      --border-default: #2a2a2a;
+      --overlay-scrim: color-mix(in srgb, #050403 35%, transparent);
+      --font-body: 'Inter', sans-serif;
+      --font-mono: 'IBM Plex Mono', monospace;
+      --panel-width: 480px;
+      --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+      --duration-contextual: 300ms;
+      --shadow-floating: 0 8px 32px color-mix(in srgb, #050403 12%, transparent);
+      --node-w: 168px;
+      --node-h: 64px;
+      --level-gap: 72px;
+      --sibling-gap: 20px;
+      --level-1: #f5e07a;
+      --level-2: #8fd49a;
+      --level-3: #f0a898;
+      --level-4: #8ec8f0;
+      --level-5: #c4b8e8;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-body);
+      color: var(--fg-primary);
+      background: var(--surface-canvas);
+    }
+
+    .chrome {
+      position: fixed;
+      inset: 0 auto auto 0;
+      right: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 24px;
+      background: #fff;
+      border-bottom: 1px solid #ddd;
+    }
+
+    .chrome__title { font-size: 15px; font-weight: 600; }
+    .chrome__subtitle { font-size: 12px; color: var(--fg-secondary); margin-top: 2px; }
+
+    .chrome__controls { display: flex; align-items: center; gap: 8px; }
+
+    .chrome__btn {
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: #fff;
+      color: var(--fg-secondary);
+      cursor: pointer;
+    }
+
+    .chrome__btn:hover { border-color: #999; color: var(--fg-primary); }
+    .chrome__zoom { font-family: var(--font-mono); font-size: 12px; color: var(--fg-tertiary); min-width: 48px; text-align: center; }
+
+    .legend {
+      position: fixed;
+      bottom: 24px;
+      left: 24px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px 16px;
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--fg-secondary);
+      pointer-events: none;
+      box-shadow: var(--shadow-floating);
+    }
+
+    .legend__item { display: flex; align-items: center; gap: 8px; }
+    .legend__swatch { width: 20px; height: 14px; border: 1.5px solid var(--border-default); border-radius: 3px; }
+
+    .viewport {
+      position: fixed;
+      inset: 0;
+      top: 53px;
+      overflow: hidden;
+      cursor: grab;
+      background: var(--surface-canvas);
+    }
+
+    .viewport.is-panning { cursor: grabbing; }
+
+    .canvas {
+      position: absolute;
+      transform-origin: 0 0;
+    }
+
+    .connections {
+      position: absolute;
+      inset: 0;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .conn {
+      fill: none;
+      stroke: var(--border-default);
+      stroke-width: 1.5;
+      stroke-linecap: square;
+    }
+
+    .conn.is-highlight { stroke-width: 2.5; stroke: #c97b2e; }
+
+    .level-label {
+      position: absolute;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--fg-tertiary);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .node {
+      position: absolute;
+      width: var(--node-w);
+      min-height: var(--node-h);
+      padding: 8px 10px;
+      border: 1.5px solid var(--border-default);
+      border-radius: 8px;
+      cursor: pointer;
+      user-select: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      transition: box-shadow 150ms, transform 150ms;
+      background: var(--node-bg, #fff);
+    }
+
+    .node:hover {
+      box-shadow: 0 4px 12px color-mix(in srgb, #050403 15%, transparent);
+      transform: translateY(-2px);
+      z-index: 2;
+    }
+
+    .node.is-selected {
+      box-shadow: 0 0 0 3px color-mix(in srgb, #c97b2e 40%, transparent);
+      z-index: 3;
+    }
+
+    .node.is-dimmed { opacity: 0.35; }
+
+    .node__level {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      opacity: 0.65;
+      margin-bottom: 2px;
+    }
+
+    .node__title {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+    }
+
+    .node__kind {
+      font-size: 10px;
+      opacity: 0.7;
+      margin-top: 3px;
+    }
+
+    .scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: var(--overlay-scrim);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--duration-contextual) var(--ease-in-out);
+    }
+
+    .scrim.is-open { opacity: 1; pointer-events: auto; }
+
+    .panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: var(--panel-width);
+      max-width: 100%;
+      z-index: 201;
+      display: flex;
+      flex-direction: column;
+      background: #fff;
+      border-left: 1px solid #eae5da;
+      box-shadow: var(--shadow-floating);
+      transform: translateX(100%);
+      transition: transform var(--duration-contextual) var(--ease-in-out);
+    }
+
+    .panel.is-open { transform: translateX(0); }
+
+    .panel__header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 32px 32px 0;
+    }
+
+    .panel__kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--fg-secondary);
+      margin-bottom: 6px;
+    }
+
+    .panel__title { font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; }
+    .panel__route { font-family: var(--font-mono); font-size: 12px; color: var(--fg-tertiary); margin-top: 8px; }
+
+    .panel__close {
+      flex-shrink: 0;
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #eae5da;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--fg-secondary);
+      cursor: pointer;
+    }
+
+    .panel__close:hover { background: #f5f2ec; color: var(--fg-primary); }
+
+    .panel__body { flex: 1; overflow-y: auto; padding: 24px 32px 32px; }
+
+    .panel__section { margin-bottom: 24px; }
+    .panel__section:last-child { margin-bottom: 0; }
+    .panel__section-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+    .panel__text { font-size: 14px; line-height: 1.55; color: var(--fg-secondary); }
+    .panel__list { margin-top: 8px; padding-left: 18px; font-size: 14px; line-height: 1.55; color: var(--fg-secondary); }
+    .panel__list li { margin-bottom: 4px; }
+
+    .panel__links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+    .panel__link-chip {
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid #eae5da;
+      background: #f5f2ec;
+      color: var(--fg-accent);
+      cursor: pointer;
+    }
+
+    .panel__link-chip:hover { border-color: #c97b2e; background: #fdf4e7; }
+  </style>
+</head>
+<body>
+
+  <header class="chrome">
+    <div>
+      <div class="chrome__title">Optaro Platform · Information Architecture</div>
+      <div class="chrome__subtitle">Hierarchical page map · Click a box for details · Drag to pan · Scroll to zoom</div>
+    </div>
+    <div class="chrome__controls">
+      <button type="button" class="chrome__btn" id="zoom-out">−</button>
+      <span class="chrome__zoom" id="zoom-label">100%</span>
+      <button type="button" class="chrome__btn" id="zoom-in">+</button>
+      <button type="button" class="chrome__btn" id="fit-view">Fit</button>
+      <button type="button" class="chrome__btn" id="reset-view">Reset</button>
+    </div>
+  </header>
+
+  <div class="legend" aria-hidden="true">
+    <div class="legend__item"><span class="legend__swatch" style="background:var(--level-1)"></span> Level 1: Root</div>
+    <div class="legend__item"><span class="legend__swatch" style="background:var(--level-2)"></span> Level 2: Main areas</div>
+    <div class="legend__item"><span class="legend__swatch" style="background:var(--level-3)"></span> Level 3: Pages</div>
+    <div class="legend__item"><span class="legend__swatch" style="background:var(--level-4)"></span> Level 4: Sub-pages and states</div>
+    <div class="legend__item"><span class="legend__swatch" style="background:var(--level-5)"></span> Level 5: Detail</div>
+  </div>
+
+  <div class="viewport" id="viewport">
+    <div class="canvas" id="canvas">
+      <svg class="connections" id="connections"></svg>
+      <div id="nodes"></div>
+    </div>
+  </div>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="panel" id="panel" hidden>
+    <div class="panel__header">
+      <div>
+        <div class="panel__kicker" id="panel-kicker"></div>
+        <h2 class="panel__title" id="panel-title"></h2>
+        <div class="panel__route" id="panel-route"></div>
+      </div>
+      <button type="button" class="panel__close" id="panel-close" aria-label="Close">✕</button>
+    </div>
+    <div class="panel__body" id="panel-body"></div>
+  </aside>
+
+  <script>
+    const LEVEL_COLORS = ['', '#f5e07a', '#8fd49a', '#f0a898', '#8ec8f0', '#c4b8e8'];
+
+    const PAGES = {
+      root: {
+        title: 'Optaro Platform',
+        kind: 'Product',
+        route: '',
+        purpose: 'The supply chain recommendations product. Users sign in, open the dashboard, and work with agents, recommendations, settings, and billing.',
+        ux: ['The dashboard is the main hub. There is no global sidebar.', 'Auth screens sit outside the app until the user is logged in.', 'Global overlays (chat, upgrade dialog) sit alongside pages under the dashboard, not buried inside one screen.'],
+        design: ['Light, professional look. Not dark, not playful.', 'Value is visible on every login.', 'Few clicks. Users get where they need to go from context, not from browsing a menu.']
+      },
+      authentication: {
+        title: 'Authentication',
+        kind: 'Area',
+        route: '/login, /register, …',
+        purpose: 'Sign-in and account setup before the user reaches the dashboard.',
+        ux: ['Only shown to logged-out users.', 'No payment at registration.', 'Password reset happens by email, outside the app.'],
+        design: ['Login: brand panel plus form on desktop.', 'Other auth screens: single centered column.']
+      },
+      dashboard: {
+        title: 'Dashboard',
+        kind: 'Hub page',
+        route: '/dashboard',
+        purpose: 'The home screen. Shows how much value Optaro has generated and what needs attention today.',
+        ux: ['Three parts: nav bar, value summary bar, agent cards in the value chain grid.', 'Same layout for all states: empty, normal, recommendations ready, processing, trial ended.', 'Pages, global panels, and overlays all branch from here.'],
+        design: ['The value bar stays fixed at the top.', 'Agent cards grouped in SOURCE, PLAN, MAKE, DELIVER.', 'Only one primary button filled at a time on the page.']
+      },
+      login: {
+        title: 'Login',
+        kind: 'Page',
+        route: '/login',
+        purpose: 'Sign-in for returning users.',
+        ux: ['Heading says "Welcome back".', 'Links to registration and forgot password.', 'Wrong password: one inline error, no drama.'],
+        design: ['Dark brand column on the left with ember accent.', 'Form on the right: email, password, sign in.']
+      },
+      registration: {
+        title: 'Registration',
+        kind: 'Page',
+        route: '/register',
+        purpose: 'Create an account in one form. No card required.',
+        ux: ['Single form, no steps.', 'Revenue range is just a dropdown, no extra explanation.', 'User confirms email outside the app.'],
+        design: ['Centered column, max 480px.', 'Lower priority for Phase 1. Early customers may be onboarded manually.']
+      },
+      'registration-thank-you': {
+        title: 'Check your inbox',
+        kind: 'State',
+        route: '/register/thank-you',
+        purpose: 'Shown after signup. Tells the user to confirm their email.',
+        ux: ['No form, no progress indicator.', 'Resend link if needed.', 'After confirmation, user lands on the empty dashboard.'],
+        design: ['Short copy. Names the email address they used.']
+      },
+      'forgot-password': {
+        title: 'Forgot Password',
+        kind: 'Page',
+        route: '/forgot-password',
+        purpose: 'Send a password reset link by email.',
+        ux: ['One email field.', 'After submit, screen switches to "check your inbox" with a 30-minute expiry note.', 'Link back to sign in.'],
+        design: ['Same centered layout as other auth screens. Already built.']
+      },
+      'reset-password': {
+        title: 'Reset Password',
+        kind: 'State',
+        route: '/reset-password',
+        purpose: 'Choose a new password after opening the email link.',
+        ux: ['New password plus confirm, with validation.', 'On success, redirect to login with a short confirmation.'],
+        design: ['Same password fields as registration.']
+      },
+      recommendations: {
+        title: 'Recommendations',
+        kind: 'Page',
+        route: '/recommendations',
+        purpose: 'Where users review and act on recommendations each day. This is the main working screen.',
+        ux: ['Usually 30 to 50 tiles per run. Must handle 200 or more.', 'Priority tab is the default. Filters for status, impact, and agent.', 'Accept, Modify, and Ignore live in the detail panel.', 'After trial ends: tiles stay visible but actions are disabled.'],
+        design: ['Fixed tile size for quick scanning.', 'Chat button fixed bottom-right.', 'Accept uses inline confirmation, not a blocking modal.']
+      },
+      'recommendation-detail': {
+        title: 'Recommendation detail',
+        kind: 'Side panel',
+        route: '(on Recommendations)',
+        purpose: 'Full view of one recommendation: impact, priority breakdown, and actions.',
+        ux: ['Opens from "More details". The list stays on the left.', 'Accept: confirm, optional note, then 8 seconds to undo before it sends to Teams.', 'Modify: closes this panel and opens the global chat panel with that recommendation loaded.', 'Ignore: user must pick a reason.'],
+        design: ['480px panel, same pattern as agent activation.', 'Accept and Modify in the footer. Ignore is a smaller link below.']
+      },
+      'chat-panel': {
+        title: 'Chat',
+        kind: 'Global panel',
+        route: '(FAB)',
+        purpose: 'Ask questions about the supply chain from any screen in the app. Not a separate page: a side panel opened from the floating button.',
+        ux: ['Floating button bottom-right on every logged-in screen.', 'Opens with a greeting and shortcuts, not an empty input.', 'On the dashboard, opens with a general summary of what is ready today.', 'Modify on a recommendation closes the detail panel and opens chat with that item in context.', 'After trial ends: shows an upgrade message instead of full chat.'],
+        design: ['Wider than the detail panel (~900px) so charts fit in the thread.', 'Sparkle icon on assistant messages.', 'Closes when the upgrade dialog opens.'],
+        entryPoints: [
+          'FAB on any logged-in screen',
+          'Dashboard (general context)',
+          'Recommendations: Modify on the detail panel',
+          'Trial ended: limited message and upgrade chip'
+        ]
+      },
+      settings: {
+        title: 'Settings',
+        kind: 'Page shell',
+        route: '/settings',
+        purpose: 'Team, integrations, data sources, ranking preferences, and account. Used occasionally, not every day.',
+        ux: ['Sub-nav on the left, content on the right.', 'Plain admin language.', 'Open from the gear icon or the user menu.'],
+        design: ['Two columns on desktop. Sub-nav becomes a dropdown on mobile.']
+      },
+      'settings-team': {
+        title: 'Team',
+        kind: 'Sub-page',
+        route: '/settings/team',
+        purpose: 'Add and remove team members, set roles, assign recommendations.',
+        ux: ['Admin or Analyst role.', 'Removing someone needs a confirmation step.'],
+        design: ['Table with name, email, role, and assigned agents.']
+      },
+      'settings-integrations': {
+        title: 'Integrations',
+        kind: 'Sub-page',
+        route: '/settings/integrations',
+        purpose: 'Connect Teams or Slack so accepted recommendations can be pushed and tracked.',
+        ux: ['Notification bell keeps a badge until something is connected.', 'First Accept without an integration points the user here.', 'Phase 1 uses mock connection state.'],
+        design: ['Two cards: Microsoft Teams and Slack.', 'Connected state shows the workspace name.']
+      },
+      'oauth-flow': {
+        title: 'OAuth flow',
+        kind: 'Flow',
+        route: '/integrations/oauth/…',
+        purpose: 'Mock connection flow for Teams or Slack: sign in, consent, pick workspace, callback.',
+        ux: ['Only reached from Integrations, via the Connect button.', 'Returns to settings with a mock connected state.'],
+        design: ['Separate route for each step of the flow.']
+      },
+      'settings-data': {
+        title: 'Data connections',
+        kind: 'Sub-page',
+        route: '/settings/data-connections',
+        purpose: 'Summary of which data source feeds each active agent. A management view, not the place to edit data.',
+        ux: ['Manage opens the Data Ingestion page for that agent.', 'CSV connections show a nudge to switch to SharePoint.'],
+        design: ['Read-only list. No editing on this screen.'],
+        entryPoints: ['Settings sub-nav', 'Gear icon in the nav bar']
+      },
+      'settings-priorities': {
+        title: 'Priorities',
+        kind: 'Sub-page',
+        route: '/settings/recommendation-priorities',
+        purpose: 'Change how recommendations are ranked: dollar impact, data confidence, urgency.',
+        ux: ['Three sliders, always adding up to 100%.', 'Reset restores Optaro default (40 / 35 / 25).', 'Applies to all agents for this user.'],
+        design: ['Phase 1 uses mock scores. Real scoring engine still TBC.']
+      },
+      'settings-activity': {
+        title: 'Activity log',
+        kind: 'Sub-page',
+        route: '/settings/activity-log',
+        purpose: 'Log of what the team accepted, changed, or ignored. Mainly for managers and finance.',
+        ux: ['Filter by agent, action, date, or user.', 'Plain list. No charts.'],
+        design: ['Timestamps in IBM Plex Mono.']
+      },
+      'settings-automation': {
+        title: 'Automation',
+        kind: 'Sub-page',
+        route: '/settings/automation-preferences',
+        purpose: 'Per-category rules for what happens after Accept. UI is in place; auto-apply is not live yet.',
+        ux: ['Default: confirm each time.', '"Act automatically" is visible but locked at launch.'],
+        design: ['Lock icon on toggles that are not available yet.']
+      },
+      'settings-account': {
+        title: 'Account',
+        kind: 'Sub-page',
+        route: '/settings/account',
+        purpose: 'Name, email, plan, password, and delete account.',
+        ux: ['Shows trial days left or active plan.', 'Upgrade link matches other upgrade entry points in the product.'],
+        design: ['Kept minimal for Phase 1.']
+      },
+      payment: {
+        title: 'Payment',
+        kind: 'Area',
+        route: '/payment',
+        purpose: 'Move from free trial to a paid plan.',
+        ux: ['Always entered from an Upgrade button somewhere in the product.', 'Upgrade dialog first, then pricing page.', 'CSV export still works after trial ends.'],
+        design: ['Straightforward copy. No hard-sell tone.']
+      },
+      'upgrade-dialog': {
+        title: 'Upgrade dialog',
+        kind: 'Global overlay',
+        route: '(from Upgrade CTA)',
+        purpose: 'Shows trial value before asking the user to look at plans. Opens on top of whatever screen they are on.',
+        ux: ['Opens from any Upgrade CTA in the product.', 'Three numbers from the trial, then "See plans" or "Not now".', 'See plans goes to the pricing page under Payment.', 'Closes chat if it was open.'],
+        design: ['Overlay on the current screen. User is not sent away blindly.'],
+        entryPoints: [
+          'Agent card (locked second agent or trial ended)',
+          'Value summary bar when locked',
+          'Settings, Account plan line',
+          'Chat upgrade chip when trial ended'
+        ]
+      },
+      'payment-pricing': {
+        title: 'Pricing',
+        kind: 'Page',
+        route: '/payment',
+        purpose: 'Pick a plan: Growth or Scale.',
+        ux: ['Annual billing selected by default, with Save 20% on the tab.', 'Talk to us sits next to self-serve, not hidden below.', 'FAQ accordion under the plans.'],
+        design: ['Growth plan marked as recommended with an accent border.']
+      },
+      'payment-checkout': {
+        title: 'Checkout',
+        kind: 'Page',
+        route: '/payment/checkout/:planId',
+        purpose: 'Enter card details (mock Stripe for now).',
+        ux: ['Short value recap above the form.', 'Note under the button about when the charge happens.'],
+        design: ['Narrow form, same width as other settings forms.']
+      },
+      'payment-thank-you': {
+        title: 'Thank you',
+        kind: 'Page',
+        route: '/payment/thank-you',
+        purpose: 'Confirmation after payment. Unlocks the full product.',
+        ux: ['Redirects to dashboard after 3 seconds, or user clicks through.', 'Removes trial locks and unlocks the second agent.'],
+        design: ['One button: Go to dashboard.']
+      },
+      'payment-talk': {
+        title: 'Talk to us',
+        kind: 'Page',
+        route: '/payment/talk-to-us',
+        purpose: 'Contact path for companies that need procurement or a custom deal.',
+        ux: ['Reached from the pricing page.', 'Placeholder content in Phase 1.'],
+        design: ['Matches the rest of the payment screens.']
+      },
+      'data-ingestion': {
+        title: 'Data Ingestion',
+        kind: 'Page',
+        route: '/data-ingestion/:agentId',
+        purpose: 'Connect or update the data source for one agent.',
+        ux: ['Same three connection options as agent activation step 2.', 'Data requirements section open by default.', 'Read-only after trial ends.'],
+        design: ['Already built. Header shows agent name and connection status.'],
+        entryPoints: [
+          'Agent card on the dashboard',
+          'Settings, Data connections, Manage link',
+          'Agent activation step 2 (in-panel, same options)'
+        ]
+      },
+      'export-sync': {
+        title: 'Export / Sync',
+        kind: 'Page',
+        route: '/export-sync',
+        purpose: 'Export data and sync with external systems. Scope still to be confirmed.',
+        ux: ['Placeholder in Phase 1.', 'CSV export stays available when trial ends.'],
+        design: ['Which integrations ship at launch still open with engineering.']
+      },
+      'agent-activation': {
+        title: 'Agent activation',
+        kind: 'Overlay flow',
+        route: '/onboarding/:agentId',
+        purpose: 'Start a free trial: brief, connect data, wait for analysis, confirmation.',
+        ux: ['Side panel on the dashboard, not a full-screen wizard.', 'User can go back to the dashboard at any time.', 'No separate Analysis page. Progress shows here and on the agent card.'],
+        design: ['Copy is specific to the agent, not generic onboarding text.']
+      },
+      'activation-step-1': {
+        title: 'Step 1: Brief',
+        kind: 'Overlay step',
+        route: '/onboarding/:agentId',
+        purpose: 'Explain what this agent does and confirm the 15-day trial.',
+        ux: ['Bullet list of outcomes and required data.', 'Primary action moves to step 2.'],
+        design: ['States clearly that no payment is needed.']
+      },
+      'activation-step-2': {
+        title: 'Step 2: Connect data',
+        kind: 'Overlay step',
+        route: '/onboarding/:agentId',
+        purpose: 'Connect SharePoint, upload CSV, or hook up ERP/WMS.',
+        ux: ['After upload, show a quick validation preview. Warnings are shown but do not block.', 'Save and continue later for teams that need IT.'],
+        design: ['Three option cards that expand when selected.']
+      },
+      'activation-step-2b': {
+        title: 'Step 2b: Analysis',
+        kind: 'Overlay step',
+        route: '/onboarding/:agentId',
+        purpose: 'Show progress while the agent runs its first analysis.',
+        ux: ['Back to dashboard available from the start.', 'If the user leaves, they get notified when it is done.'],
+        design: ['Step log in monospace. No placeholder recommendations.']
+      },
+      'activation-step-3': {
+        title: 'Step 3: Ready',
+        kind: 'Overlay step',
+        route: '/onboarding/:agentId',
+        purpose: 'First run finished. Show real numbers and link to recommendations.',
+        ux: ['If the user already left, they land on the dashboard card instead of this step.'],
+        design: ['Makes clear the agent keeps running on a schedule.']
+      }
+    };
+
+  /* Tree: parent → ordered children (defines hierarchy & layout only) */
+    const TREE = {
+      id: 'root',
+      children: [
+        {
+          id: 'authentication',
+          children: [
+            { id: 'login', children: [] },
+            {
+              id: 'registration',
+              children: [{ id: 'registration-thank-you', children: [] }]
+            },
+            {
+              id: 'forgot-password',
+              children: [{ id: 'reset-password', children: [] }]
+            }
+          ]
+        },
+        {
+          id: 'dashboard',
+          children: [
+            {
+              id: 'recommendations',
+              children: [{ id: 'recommendation-detail', children: [] }]
+            },
+            { id: 'chat-panel', children: [] },
+            {
+              id: 'agent-activation',
+              children: [
+                { id: 'activation-step-1', children: [] },
+                { id: 'activation-step-2', children: [{ id: 'activation-step-2b', children: [{ id: 'activation-step-3', children: [] }] }] }
+              ]
+            },
+            {
+              id: 'settings',
+              children: [
+                { id: 'settings-team', children: [] },
+                {
+                  id: 'settings-integrations',
+                  children: [{ id: 'oauth-flow', children: [] }]
+                },
+                { id: 'settings-data', children: [] },
+                { id: 'settings-priorities', children: [] },
+                { id: 'settings-activity', children: [] },
+                { id: 'settings-automation', children: [] },
+                { id: 'settings-account', children: [] }
+              ]
+            },
+            {
+              id: 'payment',
+              children: [
+                { id: 'payment-pricing', children: [
+                  { id: 'payment-checkout', children: [{ id: 'payment-thank-you', children: [] }] },
+                  { id: 'payment-talk', children: [] }
+                ]}
+              ]
+            },
+            { id: 'upgrade-dialog', children: [] },
+            { id: 'data-ingestion', children: [] },
+            { id: 'export-sync', children: [] }
+          ]
+        }
+      ]
+    };
+
+    const NODE_W = 168;
+    const NODE_H = 64;
+    const SIBLING_GAP = 20;
+    const LEVEL_GAP = 72;
+    const PADDING = 48;
+
+    const layoutNodes = [];
+    const layoutEdges = [];
+
+    function measureTree(node) {
+      if (!node.children || node.children.length === 0) {
+        node._subtreeW = NODE_W;
+        return NODE_W;
+      }
+      let w = 0;
+      node.children.forEach((child, i) => {
+        w += measureTree(child);
+        if (i < node.children.length - 1) w += SIBLING_GAP;
+      });
+      node._subtreeW = Math.max(NODE_W, w);
+      return node._subtreeW;
+    }
+
+    function assignPositions(node, depth, leftX) {
+      const page = PAGES[node.id];
+      const level = depth + 1;
+      const x = leftX + node._subtreeW / 2 - NODE_W / 2;
+      const y = PADDING + depth * (NODE_H + LEVEL_GAP);
+
+      layoutNodes.push({
+        id: node.id,
+        x, y,
+        level,
+        page,
+        parentId: node._parentId || null
+      });
+
+      if (node.children && node.children.length) {
+        let cx = leftX;
+        node.children.forEach((child) => {
+          child._parentId = node.id;
+          assignPositions(child, depth + 1, cx);
+          layoutEdges.push({ from: node.id, to: child.id });
+          cx += child._subtreeW + SIBLING_GAP;
+        });
+      }
+    }
+
+    function orthogonalPath(x1, y1, x2, y2) {
+      const midY = y1 + (y2 - y1) / 2;
+      return `M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`;
+    }
+
+    function getNodeBox(id) {
+      const n = layoutNodes.find((l) => l.id === id);
+      return {
+        cx: n.x + NODE_W / 2,
+        top: n.y,
+        bottom: n.y + NODE_H,
+        cx2: n.x + NODE_W / 2
+      };
+    }
+
+    const viewport = document.getElementById('viewport');
+    const canvas = document.getElementById('canvas');
+    const nodesEl = document.getElementById('nodes');
+    const svg = document.getElementById('connections');
+    const scrim = document.getElementById('scrim');
+    const panel = document.getElementById('panel');
+
+    let scale = 0.85;
+    let panX = 60;
+    let panY = 40;
+    let isPanning = false;
+    let panStartX, panStartY, panOriginX, panOriginY;
+    let selectedId = null;
+    let canvasW = 0;
+    let canvasH = 0;
+
+    function applyTransform() {
+      canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+      document.getElementById('zoom-label').textContent = `${Math.round(scale * 100)}%`;
+    }
+
+    function getRelatedIds(id) {
+      const set = new Set([id]);
+      layoutEdges.forEach((e) => {
+        if (e.from === id) set.add(e.to);
+        if (e.to === id) set.add(e.from);
+      });
+      return set;
+    }
+
+    function getChildIds(id) {
+      return layoutEdges.filter((e) => e.from === id).map((e) => e.to);
+    }
+
+    function drawConnections() {
+      svg.setAttribute('width', canvasW);
+      svg.setAttribute('height', canvasH);
+      svg.innerHTML = '';
+      const related = selectedId ? getRelatedIds(selectedId) : null;
+
+      layoutEdges.forEach((edge) => {
+        const a = getNodeBox(edge.from);
+        const b = getNodeBox(edge.to);
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', orthogonalPath(a.cx, a.bottom, b.cx2, b.top));
+        const highlight = related && related.has(edge.from) && related.has(edge.to);
+        path.setAttribute('class', 'conn' + (highlight ? ' is-highlight' : ''));
+        if (related && !highlight) path.style.opacity = '0.2';
+        svg.appendChild(path);
+      });
+    }
+
+    function render() {
+      nodesEl.innerHTML = layoutNodes.map((n) => {
+        const color = LEVEL_COLORS[Math.min(n.level, 5)] || LEVEL_COLORS[5];
+        const dim = selectedId && !getRelatedIds(selectedId).has(n.id);
+        return `
+          <div
+            class="node${selectedId === n.id ? ' is-selected' : ''}${dim ? ' is-dimmed' : ''}"
+            data-id="${n.id}"
+            style="left:${n.x}px;top:${n.y}px;--node-bg:${color}"
+            role="button"
+            tabindex="0"
+          >
+            <div class="node__level">L${n.level}</div>
+            <div class="node__title">${n.page.title}</div>
+            <div class="node__kind">${n.page.kind}</div>
+          </div>
+        `;
+      }).join('');
+
+      nodesEl.querySelectorAll('.node').forEach((el) => {
+        el.addEventListener('click', (e) => { e.stopPropagation(); openPanel(el.dataset.id); });
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel(el.dataset.id); }
+        });
+      });
+
+      drawConnections();
+    }
+
+    function openPanel(id) {
+      const page = PAGES[id];
+      if (!page) return;
+      selectedId = id;
+      render();
+
+      document.getElementById('panel-kicker').textContent = `Level ${layoutNodes.find((n) => n.id === id)?.level || ''} · ${page.kind}`;
+      document.getElementById('panel-title').textContent = page.title;
+      document.getElementById('panel-route').textContent = page.route || 'n/a';
+
+      const children = getChildIds(id).map((cid) => PAGES[cid]?.title).filter(Boolean);
+      const childChips = getChildIds(id).map((cid) =>
+        `<button type="button" class="panel__link-chip" data-jump="${cid}">${PAGES[cid].title}</button>`
+      ).join('');
+
+      document.getElementById('panel-body').innerHTML = `
+        <section class="panel__section">
+          <h3 class="panel__section-title">What this screen does</h3>
+          <p class="panel__text">${page.purpose}</p>
+        </section>
+        <section class="panel__section">
+          <h3 class="panel__section-title">UX logic</h3>
+          <ul class="panel__list">${page.ux.map((i) => `<li>${i}</li>`).join('')}</ul>
+        </section>
+        <section class="panel__section">
+          <h3 class="panel__section-title">Design choices</h3>
+          <ul class="panel__list">${page.design.map((i) => `<li>${i}</li>`).join('')}</ul>
+        </section>
+        ${page.entryPoints?.length ? `
+        <section class="panel__section">
+          <h3 class="panel__section-title">Entry points</h3>
+          <p class="panel__text">Also reachable from outside this branch in the map:</p>
+          <ul class="panel__list">${page.entryPoints.map((i) => `<li>${i}</li>`).join('')}</ul>
+        </section>` : ''}
+        ${children.length ? `
+        <section class="panel__section">
+          <h3 class="panel__section-title">Child pages in the map</h3>
+          <div class="panel__links">${childChips}</div>
+        </section>` : ''}
+      `;
+
+      document.querySelectorAll('.panel__link-chip').forEach((chip) => {
+        chip.addEventListener('click', () => openPanel(chip.dataset.jump));
+      });
+
+      scrim.hidden = false;
+      panel.hidden = false;
+      requestAnimationFrame(() => {
+        scrim.classList.add('is-open');
+        panel.classList.add('is-open');
+      });
+    }
+
+    function closePanel() {
+      scrim.classList.remove('is-open');
+      panel.classList.remove('is-open');
+      selectedId = null;
+      render();
+      setTimeout(() => { scrim.hidden = true; panel.hidden = true; }, 300);
+    }
+
+    document.getElementById('panel-close').addEventListener('click', closePanel);
+    scrim.addEventListener('click', closePanel);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
+
+    viewport.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.node') || e.target.closest('.chrome') || e.target.closest('.panel')) return;
+      isPanning = true;
+      panStartX = e.clientX; panStartY = e.clientY;
+      panOriginX = panX; panOriginY = panY;
+      viewport.classList.add('is-panning');
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isPanning) return;
+      panX = panOriginX + (e.clientX - panStartX);
+      panY = panOriginY + (e.clientY - panStartY);
+      applyTransform();
+    });
+    window.addEventListener('mouseup', () => { isPanning = false; viewport.classList.remove('is-panning'); });
+
+    viewport.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.06 : 0.06;
+      const newScale = Math.min(1.5, Math.max(0.3, scale + delta));
+      const rect = viewport.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const wx = (mx - panX) / scale;
+      const wy = (my - panY) / scale;
+      scale = newScale;
+      panX = mx - wx * scale;
+      panY = my - wy * scale;
+      applyTransform();
+    }, { passive: false });
+
+    document.getElementById('zoom-in').addEventListener('click', () => { scale = Math.min(1.5, scale + 0.1); applyTransform(); });
+    document.getElementById('zoom-out').addEventListener('click', () => { scale = Math.max(0.3, scale - 0.1); applyTransform(); });
+    document.getElementById('reset-view').addEventListener('click', () => { scale = 0.85; panX = 60; panY = 40; applyTransform(); });
+    document.getElementById('fit-view').addEventListener('click', () => {
+      const rect = viewport.getBoundingClientRect();
+      scale = Math.min((rect.width - 80) / canvasW, (rect.height - 80) / canvasH, 1);
+      panX = (rect.width - canvasW * scale) / 2;
+      panY = (rect.height - canvasH * scale) / 2 + 10;
+      applyTransform();
+    });
+
+    measureTree(TREE);
+    assignPositions(TREE, 0, PADDING);
+    canvasW = TREE._subtreeW + PADDING * 2;
+    canvasH = PADDING * 2 + (Math.max(...layoutNodes.map((n) => n.level)) - 1) * (NODE_H + LEVEL_GAP) + NODE_H;
+    canvas.style.width = canvasW + 'px';
+    canvas.style.height = canvasH + 'px';
+
+    render();
+    applyTransform();
+    requestAnimationFrame(() => document.getElementById('fit-view').click());
+  </script>
+</body>
+</html>
